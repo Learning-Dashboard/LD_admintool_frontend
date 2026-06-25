@@ -46,6 +46,7 @@ COPY --from=build /app/dist /usr/share/nginx/html/admin-tool
 RUN echo 'server { \
     listen 80; \
     server_name localhost; \
+    absolute_redirect off; \
     root /usr/share/nginx/html; \
     index index.html; \
     \
@@ -65,6 +66,10 @@ RUN echo 'server { \
     location /admin-tool/ { \
         alias /usr/share/nginx/html/admin-tool/; \
         try_files $uri $uri/ /admin-tool/index.html; \
+    } \
+    \
+    location = /admin-tool { \
+        return 301 /admin-tool/; \
     } \
     \
     # Redirigir la raíz a la admin tool (opcional) \
