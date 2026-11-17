@@ -7,7 +7,10 @@ import React from 'react';
 vi.mock('../../../../services/ProjectService', () => ({
   modificarProjecte: vi.fn(),
   validarNouEstudiant: vi.fn(),
-  triggerProjectRecovery: vi.fn()
+  triggerProjectRecovery: vi.fn(),
+  triggerGithubRecovery: vi.fn(),
+  triggerTaigaRecovery: vi.fn(),
+  getRecoveryStatus: vi.fn()
 }));
 
 // Mock FeedbackMessage
@@ -24,7 +27,7 @@ describe('EditProjectForm', () => {
   const mockProject = {
     id: 'p1',
     name: 'Test Project',
-    githubToken: 'gh_token',
+    subject: 'AMEP',
     identities: {
         GITHUB: { url: 'http://github.com/test' },
         TAIGA: { url: 'http://taiga.io/test' }
@@ -46,7 +49,6 @@ describe('EditProjectForm', () => {
     // Check if there is an input with the project name
     // El nombre del proyecto NO está en un input editable en el formulario que se acaba de leer.
     // Solo se muestra en el título: <h3>Edit Team: {project.name}</h3>
-    // Y el token Github sí está en input
     expect(screen.getByText(`Edit Team: ${mockProject.name}`)).toBeInTheDocument();
     
     // Student name
@@ -54,13 +56,14 @@ describe('EditProjectForm', () => {
     expect(screen.getAllByText('Student 1').length).toBeGreaterThan(0); 
   });
 
-  it('allows editing project fields', () => {
-    render(<EditProjectForm project={mockProject} onDone={onDoneMock} onBack={onBackMock} />);
-    // El token de Github es el único campo de "proyecto" editable aparte de los estudiantes
-    const tokenInput = screen.getByPlaceholderText('ghp_xxxxxxxxxxxx');
-    
-    fireEvent.change(tokenInput, { target: { value: 'new_token' } });
-    expect(tokenInput.value).toBe('new_token');
+  it('has no token inputs and shows where the credentials come from', () => {
+    const { container } = render(<EditProjectForm project={mockProject} onDone={onDoneMock} onBack={onBackMock} />);
+
+    expect(screen.queryByPlaceholderText('ghp_xxxxxxxxxxxx')).toBeNull();
+    expect(screen.queryByPlaceholderText('taiga_xxxxxxxxxxxx')).toBeNull();
+    expect(container.querySelector('input[type="password"]')).toBeNull();
+    expect(screen.getByText(/credentials_config\.json/)).toBeInTheDocument();
+    expect(screen.getByText('AMEP')).toBeInTheDocument();
   });
 
   it('allows adding a new student', async () => {
@@ -68,12 +71,8 @@ describe('EditProjectForm', () => {
 
     render(<EditProjectForm project={mockProject} onDone={onDoneMock} onBack={onBackMock} />);
     
-    // El nombre del estudiante y el token son necesarios para validar
+    // Solo hacen falta el nombre y los usuarios: las credenciales salen de la asignatura
     fireEvent.change(screen.getByPlaceholderText('e.g. John Doe'), { target: { value: 'New Student' } });
-    
-    // El token de Github es requerido. Placeholder es 'ghp_xxxxxxxxxxxx'
-    const githubTokenInput = screen.getByPlaceholderText('ghp_xxxxxxxxxxxx');
-    fireEvent.change(githubTokenInput, { target: { value: 'fake-token' } });
 
     // Para username de GitHub y Taiga, ambos tienen placeholder "username".
     // getAllByPlaceholderText devolverá un array. Asumimos el orden o usamos selectores más específicos si fuera posible.
@@ -89,6 +88,20 @@ describe('EditProjectForm', () => {
     await waitFor(() => {
         expect(ProjectService.validarNouEstudiant).toHaveBeenCalled();
     });
+
+    // El backend resuelve las credenciales a partir del proyecto
+    expect(ProjectService.validarNouEstudiant).toHaveBeenCalledWith({
+      projectId: mockProject.id,
+      githubUrl: 'http://github.com/test',
+      taigaUrl: 'http://taiga.io/test',
+      student: {
+        name: 'New Student',
+        identities: {
+          GITHUB: { username: 'newgh' },
+          TAIGA: { username: 'newtaiga' }
+        }
+      }
+    });
     
     // Simplification requested by user: skip UI message check to avoid flakiness
   });
@@ -98,10 +111,6 @@ describe('EditProjectForm', () => {
     ProjectService.validarNouEstudiant.mockResolvedValue({ valid: false, errors: ['User not found'] });
 
     render(<EditProjectForm project={mockProject} onDone={onDoneMock} onBack={onBackMock} />);
-    
-     // El token de Github es requerido. Placeholder es 'ghp_xxxxxxxxxxxx'
-     const githubTokenInput = screen.getByPlaceholderText('ghp_xxxxxxxxxxxx');
-     fireEvent.change(githubTokenInput, { target: { value: 'fake-token' } });
 
     fireEvent.change(screen.getByPlaceholderText('e.g. John Doe'), { target: { value: 'Bad Student' } });
     const usernameInputs = screen.getAllByPlaceholderText('username');
@@ -130,6 +139,7 @@ describe('EditProjectForm', () => {
     await waitFor(() => {
       expect(ProjectService.modificarProjecte).toHaveBeenCalled();
     });
+    expect(ProjectService.modificarProjecte.mock.calls[0][0]).not.toHaveProperty('githubToken');
     
     // Simplification requested by user: skip UI message check to avoid flakiness
 
@@ -152,17 +162,35 @@ describe('EditProjectForm', () => {
 
     render(<EditProjectForm project={mockProject} onDone={onDoneMock} onBack={onBackMock} />);
 
-    const tokenInputs = screen.getAllByPlaceholderText('ghp_xxxxxxxxxxxx');
-    fireEvent.change(tokenInputs[1], { target: { value: 'ghp_recovery_1' } });
-    fireEvent.change(screen.getByPlaceholderText('taiga_xxxxxxxxxxxx'), { target: { value: 'taiga_recovery_1' } });
-
     fireEvent.click(screen.getByRole('button', { name: /Run GitHub\/Taiga Recovery/i }));
 
+    // Solo el id del proyecto: las credenciales las resuelve el backend por asignatura
     await waitFor(() => {
-      expect(ProjectService.triggerProjectRecovery).toHaveBeenCalledWith(mockProject.id, {
-        githubToken: 'ghp_recovery_1',
-        taigaToken: 'taiga_recovery_1'
-      });
+      expect(ProjectService.triggerProjectRecovery).toHaveBeenCalledWith(mockProject.id);
+    });
+  });
+
+  it('runs GitHub recovery with only the project id', async () => {
+    ProjectService.triggerGithubRecovery.mockResolvedValue({ job_id: 'job-gh' });
+
+    render(<EditProjectForm project={mockProject} onDone={onDoneMock} onBack={onBackMock} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Run GitHub Recovery/i }));
+
+    await waitFor(() => {
+      expect(ProjectService.triggerGithubRecovery).toHaveBeenCalledWith(mockProject.id);
+    });
+  });
+
+  it('runs Taiga recovery with only the project id', async () => {
+    ProjectService.triggerTaigaRecovery.mockResolvedValue({ job_id: 'job-taiga' });
+
+    render(<EditProjectForm project={mockProject} onDone={onDoneMock} onBack={onBackMock} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Run Taiga Recovery/i }));
+
+    await waitFor(() => {
+      expect(ProjectService.triggerTaigaRecovery).toHaveBeenCalledWith(mockProject.id);
     });
   });
 });

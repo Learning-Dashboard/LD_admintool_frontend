@@ -14,9 +14,9 @@ function ImportProject({ onNextStep, onRefreshStatus, onCompleted }) {
     setParsedData(projects);
   };
 
-  const handleConfirm = async (dataWithTokens) => {
+  const handleConfirm = async (projects) => {
     try {
-      const response = await importarProjectes(dataWithTokens);
+      const response = await importarProjectes(projects);
 
       // Show results in modal
       setImportResult({
