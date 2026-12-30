@@ -1,8 +1,6 @@
-import React, { useState, useMemo } from "react";
+import React, { useMemo } from "react";
 
 function ImportProjectPreview({ data, onConfirm, onCancel }) {
-  const [tokens, setTokens] = useState({}); // { [subject]: token }
-
   if (!data || data.length === 0) return null;
 
   // Group teams by subject
@@ -17,20 +15,6 @@ function ImportProjectPreview({ data, onConfirm, onCancel }) {
   }, [data]);
 
   const subjects = Object.keys(groupedData);
-
-  const handleTokenChange = (subject, value) => {
-    setTokens(prev => ({ ...prev, [subject]: value }));
-  };
-
-  const allTokensFilled = subjects.every(subject => tokens[subject]?.trim());
-
-  const handleConfirmWithTokens = () => {
-    const dataWithTokens = data.map(team => ({
-      ...team,
-      githubToken: tokens[team.subject || "Unknown Subject"]
-    }));
-    onConfirm(dataWithTokens);
-  };
 
   return (
     <div>
@@ -53,18 +37,9 @@ function ImportProjectPreview({ data, onConfirm, onCancel }) {
             }}>
               <h4 style={{ margin: 0, color: "#4dabf7", fontSize: "1.1rem" }}>{subject}</h4>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <label style={{ fontWeight: "bold", fontSize: "0.9rem" }}>
-                  GitHub Token: <span style={{ color: "red" }}>*</span>
-                </label>
-                <input
-                  type="password"
-                  value={tokens[subject] || ""}
-                  onChange={(e) => handleTokenChange(subject, e.target.value)}
-                  placeholder={`Token for ${subject}`}
-                  style={{ padding: "0.4rem", borderRadius: "4px", border: "1px solid #555", minWidth: "250px", fontSize: "0.9rem" }}
-                />
-              </div>
+              <span style={{ fontSize: "0.85rem", color: "#aaa" }}>
+                GitHub and Taiga credentials come from this subject in credentials_config.json
+              </span>
             </div>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", marginTop: "1rem" }}>
@@ -102,12 +77,7 @@ function ImportProjectPreview({ data, onConfirm, onCancel }) {
       <div style={{ marginTop: "1.5rem", display: "flex", gap: "1rem", justifyContent: "center" }}>
         <button
           className="custom-button"
-          onClick={handleConfirmWithTokens}
-          disabled={!allTokensFilled}
-          style={{
-            opacity: allTokensFilled ? 1 : 0.5,
-            cursor: allTokensFilled ? "pointer" : "not-allowed"
-          }}
+          onClick={() => onConfirm(data)}
         >
           Import {data.length} teams
         </button>

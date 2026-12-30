@@ -137,16 +137,6 @@
     border-color: #61dafb;
 }
 
-.login-info {
-    margin: 0 0 0.6rem;
-    padding: 0.7rem;
-    border-left: 3px solid #f0b429;
-    border-radius: 6px;
-    background: rgba(240, 180, 41, 0.15);
-    color: #ffe6ae;
-    font-size: 0.9rem;
-}
-
 .login-error {
     margin: 0.3rem 0;
     color: #ff8a8a;

@@ -8,7 +8,9 @@ import {
   esborrarProjecte,
   syncProjectCategories,
   validarNouEstudiant,
-  triggerProjectRecovery
+  triggerProjectRecovery,
+  triggerGithubRecovery,
+  triggerTaigaRecovery
 } from '../../services/ProjectService';
 
 // Mock axios
@@ -179,15 +181,32 @@ describe('ProjectService', () => {
       await expect(triggerProjectRecovery(7)).rejects.toThrow('Recovery failed');
     });
 
-    it('debería enviar payload de tokens cuando se proporciona', async () => {
-      const mockResponse = { data: { status: 'ok' } };
-      const payload = { githubToken: 'ghp_123', taigaToken: 'tg_123' };
-      axios.post.mockResolvedValue(mockResponse);
+    it('no debería enviar credenciales: salen de credentials_config.json', async () => {
+      axios.post.mockResolvedValue({ data: { job_id: 'job-1' } });
 
-      const result = await triggerProjectRecovery(7, payload);
+      await triggerProjectRecovery(7, { githubToken: 'ghp_123', taigaToken: 'tg_123' });
 
-      expect(axios.post).toHaveBeenCalledWith('/api/projects/7/recover', payload);
-      expect(result).toEqual({ status: 'ok' });
+      expect(axios.post).toHaveBeenCalledWith('/api/projects/7/recover');
+    });
+  });
+
+  describe('triggerGithubRecovery / triggerTaigaRecovery', () => {
+    it('debería lanzar el recovery de GitHub sin payload', async () => {
+      axios.post.mockResolvedValue({ data: { job_id: 'job-2' } });
+
+      const result = await triggerGithubRecovery(7);
+
+      expect(axios.post).toHaveBeenCalledWith('/api/projects/7/recover/github');
+      expect(result).toEqual({ job_id: 'job-2' });
+    });
+
+    it('debería lanzar el recovery de Taiga sin payload', async () => {
+      axios.post.mockResolvedValue({ data: { job_id: 'job-3' } });
+
+      const result = await triggerTaigaRecovery(7);
+
+      expect(axios.post).toHaveBeenCalledWith('/api/projects/7/recover/taiga');
+      expect(result).toEqual({ job_id: 'job-3' });
     });
   });
 });

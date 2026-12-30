@@ -1,69 +1,86 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
+import axios from "axios";
 import AdminDashboard from "./views/AdminDashboard";
+import { getCurrentUser, isAuthRequest, login, logout } from "./services/AuthService";
 import "./App.css";
 import "./styles.css";
 
-const AUTH_SESSION_KEY = "ld_admin_tool_authenticated";
+const EMPTY_FORM = { username: "", password: "" };
 
 function App() {
-  const credentials = useMemo(() => {
-    const envUser = import.meta.env.VITE_ADMIN_TOOL_USER?.trim();
-    const envPassword = import.meta.env.VITE_ADMIN_TOOL_PASSWORD?.trim();
+  const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-    return {
-      username: envUser || "admin",
-      password: envPassword || "admin",
-      usingDefaultCredentials: !envUser || !envPassword,
+  // Keep an open backend session after a page reload.
+  useEffect(() => {
+    let active = true;
+    getCurrentUser().then((currentUser) => {
+      if (active) {
+        setUser(currentUser);
+        setCheckingSession(false);
+      }
+    });
+    return () => {
+      active = false;
     };
   }, []);
 
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    sessionStorage.getItem(AUTH_SESSION_KEY) === "true"
-  );
-  const [formData, setFormData] = useState({ username: "", password: "" });
-  const [error, setError] = useState("");
+  // When the session expires the API answers 401: go back to the login form.
+  useEffect(() => {
+    const interceptor = axios.interceptors.response.use(
+      (response) => response,
+      (requestError) => {
+        if (requestError.response?.status === 401 && !isAuthRequest(requestError.config)) {
+          setUser(null);
+          setError("Your session has expired. Please sign in again.");
+        }
+        return Promise.reject(requestError);
+      }
+    );
+    return () => axios.interceptors.response.eject(interceptor);
+  }, []);
 
   const handleInputChange = (event) => {
     const { name, value } = event.target;
     setFormData((current) => ({ ...current, [name]: value }));
   };
 
-  const handleLogin = (event) => {
+  const handleLogin = async (event) => {
     event.preventDefault();
+    setSubmitting(true);
+    const result = await login(formData.username, formData.password);
+    setSubmitting(false);
 
-    if (
-      formData.username === credentials.username &&
-      formData.password === credentials.password
-    ) {
-      sessionStorage.setItem(AUTH_SESSION_KEY, "true");
+    if (result.user) {
+      setFormData(EMPTY_FORM);
       setError("");
-      setIsAuthenticated(true);
+      setUser(result.user);
       return;
     }
 
-    setError("Invalid username or password");
+    setError(result.error);
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem(AUTH_SESSION_KEY);
-    setFormData({ username: "", password: "" });
+  const handleLogout = async () => {
+    await logout();
+    setFormData(EMPTY_FORM);
     setError("");
-    setIsAuthenticated(false);
+    setUser(null);
   };
+
+  if (checkingSession) {
+    return <div className="App" />;
+  }
 
   return (
     <div className="App">
-      {!isAuthenticated ? (
+      {!user ? (
         <div className="login-wrapper">
           <form className="login-card" onSubmit={handleLogin}>
             <h2>Admin Tool Login</h2>
-            {credentials.usingDefaultCredentials && (
-              <p className="login-info" role="note">
-                Default credentials are active (admin/admin). Set
-                VITE_ADMIN_TOOL_USER and VITE_ADMIN_TOOL_PASSWORD to override
-                them.
-              </p>
-            )}
             <label htmlFor="username">Username</label>
             <input
               id="username"
@@ -91,7 +108,11 @@ function App() {
               </p>
             )}
 
-            <button type="submit" className="custom-button login-button">
+            <button
+              type="submit"
+              className="custom-button login-button"
+              disabled={submitting}
+            >
               Sign In
             </button>
           </form>
@@ -103,5 +124,3 @@ function App() {
   );
 }
 export default App;
-
-

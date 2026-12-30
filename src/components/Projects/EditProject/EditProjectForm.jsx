@@ -4,20 +4,13 @@ import "../../../styles.css";
 import FeedbackMessage from "../../../utils/FeedbackMessage";
 
 function EditProjectForm({ project, onDone, onBack }) {
-  const [edited, setEdited] = useState({
-    ...project,
-    githubToken: project.githubToken || ""
-  });
+  const [edited, setEdited] = useState({ ...project });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
   const [newStudent, setNewStudent] = useState({
     name: "",
     githubUsername: "",
     taigaUsername: ""
-  });
-  const [recoveryTokens, setRecoveryTokens] = useState({
-    githubToken: "",
-    taigaToken: ""
   });
   const [validating, setValidating] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -48,18 +41,12 @@ function EditProjectForm({ project, onDone, onBack }) {
       return;
     }
 
-    if (!edited.githubToken) {
-      setMessage({ type: "error", text: "A GitHub token is required to verify student membership." });
-      return;
-    }
-
     setValidating(true);
     try {
       const validationResult = await validarNouEstudiant({
         projectId: project.id,
         githubUrl: edited.identities?.GITHUB?.url,
         taigaUrl: edited.identities?.TAIGA?.url,
-        githubToken: edited.githubToken,
         student: {
           name: newStudent.name,
           identities: {
@@ -147,14 +134,7 @@ function EditProjectForm({ project, onDone, onBack }) {
     setRecovering(true);
     setMessage({ type: "info", text: "Starting GitHub/Taiga recovery..." });
     try {
-      const payload = {};
-      if (recoveryTokens.githubToken?.trim()) payload.githubToken = recoveryTokens.githubToken.trim();
-      if (recoveryTokens.taigaToken?.trim()) payload.taigaToken = recoveryTokens.taigaToken.trim();
-
-      const response = Object.keys(payload).length > 0
-        ? await triggerProjectRecovery(project.id, payload)
-        : await triggerProjectRecovery(project.id);
-
+      const response = await triggerProjectRecovery(project.id);
       const finalStatus = await pollUntilDone(response.job_id, "GitHub/Taiga recovery");
       const failedStep = (finalStatus.steps || []).find(s => s.status === "error");
       if (failedStep) {
@@ -174,10 +154,7 @@ function EditProjectForm({ project, onDone, onBack }) {
     setRecoveringGithub(true);
     setMessage({ type: "info", text: "Starting GitHub recovery..." });
     try {
-      const payload = recoveryTokens.githubToken?.trim()
-        ? { githubToken: recoveryTokens.githubToken.trim() }
-        : null;
-      const response = await triggerGithubRecovery(project.id, payload);
+      const response = await triggerGithubRecovery(project.id);
       const finalStatus = await pollUntilDone(response.job_id, "GitHub recovery");
       const failedStep = (finalStatus.steps || []).find(s => s.status === "error");
       if (failedStep) {
@@ -197,10 +174,7 @@ function EditProjectForm({ project, onDone, onBack }) {
     setRecoveringTaiga(true);
     setMessage({ type: "info", text: "Starting Taiga recovery..." });
     try {
-      const payload = recoveryTokens.taigaToken?.trim()
-        ? { taigaToken: recoveryTokens.taigaToken.trim() }
-        : null;
-      const response = await triggerTaigaRecovery(project.id, payload);
+      const response = await triggerTaigaRecovery(project.id);
       const finalStatus = await pollUntilDone(response.job_id, "Taiga recovery");
       const failedStep = (finalStatus.steps || []).find(s => s.status === "error");
       if (failedStep) {
@@ -226,60 +200,11 @@ function EditProjectForm({ project, onDone, onBack }) {
       </div>
 
       <section style={{ marginBottom: '2rem', padding: '1.5rem', background: '#23272f', borderRadius: '12px' }}>
-        <h4 style={{ marginTop: 0, marginBottom: '1rem', fontSize: '1rem' }}>Configuration</h4>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          <label style={{ fontSize: '0.85rem', color: '#aaa' }}>GitHub Personal Access Token (Required for verification)</label>
-          <input
-            type="password"
-            value={edited.githubToken}
-            onChange={(e) => setEdited({ ...edited, githubToken: e.target.value })}
-            placeholder="ghp_xxxxxxxxxxxx"
-            style={{
-              padding: '0.8rem',
-              background: '#0d1117',
-              border: '1px solid #444',
-              borderRadius: '8px',
-              color: '#fff',
-              fontSize: '0.9rem'
-            }}
-          />
-
-          <label style={{ fontSize: '0.85rem', color: '#aaa', marginTop: '0.8rem' }}>
-            GitHub Token for Recovery (optional override)
-          </label>
-          <input
-            type="password"
-            value={recoveryTokens.githubToken}
-            onChange={(e) => setRecoveryTokens({ ...recoveryTokens, githubToken: e.target.value })}
-            placeholder="ghp_xxxxxxxxxxxx"
-            style={{
-              padding: '0.8rem',
-              background: '#0d1117',
-              border: '1px solid #444',
-              borderRadius: '8px',
-              color: '#fff',
-              fontSize: '0.9rem'
-            }}
-          />
-
-          <label style={{ fontSize: '0.85rem', color: '#aaa', marginTop: '0.8rem' }}>
-            Taiga Token for Recovery (optional override)
-          </label>
-          <input
-            type="password"
-            value={recoveryTokens.taigaToken}
-            onChange={(e) => setRecoveryTokens({ ...recoveryTokens, taigaToken: e.target.value })}
-            placeholder="taiga_xxxxxxxxxxxx"
-            style={{
-              padding: '0.8rem',
-              background: '#0d1117',
-              border: '1px solid #444',
-              borderRadius: '8px',
-              color: '#fff',
-              fontSize: '0.9rem'
-            }}
-          />
-        </div>
+        <h4 style={{ marginTop: 0, marginBottom: '1rem', fontSize: '1rem' }}>Credentials</h4>
+        <p style={{ margin: 0, fontSize: '0.85rem', color: '#aaa' }}>
+          Student verification and recovery use the GitHub token and the Taiga server
+          of subject <strong>{project.subject || "(no subject)"}</strong> from credentials_config.json.
+        </p>
       </section>
 
       <section style={{ marginBottom: '2rem' }}>

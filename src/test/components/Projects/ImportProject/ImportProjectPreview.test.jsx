@@ -38,44 +38,29 @@ describe('ImportProjectPreview', () => {
     expect(screen.getByText('Team 3')).toBeInTheDocument();
   });
 
-  it('allows entering tokens', () => {
-    render(<ImportProjectPreview data={mockData} />);
-    
-    // Find input for Subject A
-    const inputs = screen.getAllByPlaceholderText(/Token for/);
-    fireEvent.change(inputs[0], { target: { value: 'token_a' } });
-    
-    expect(inputs[0].value).toBe('token_a');
+  it('does not ask for tokens: credentials come from credentials_config.json', () => {
+    const { container } = render(<ImportProjectPreview data={mockData} />);
+
+    expect(screen.queryByPlaceholderText(/Token for/)).toBeNull();
+    expect(container.querySelector('input')).toBeNull();
+    // One hint per subject (Subject A, Subject B)
+    expect(screen.getAllByText(/credentials_config\.json/)).toHaveLength(2);
   });
 
-  it('calls onConfirm with tokens added', () => {
+  it('calls onConfirm with the teams unchanged, without tokens', () => {
     const onConfirmMock = vi.fn();
     render(<ImportProjectPreview data={mockData} onConfirm={onConfirmMock} />);
-    
-    // Check if Confirm button is enabled/disabled
-    // Note: mockData has 3 teams, grouped into 2 subjects (Subject A, Subject B).
-    // So distinct subjects = 2. We expect 2 token inputs.
-    
-    // Look for button with partial check for "Import 3 teams" or similar
-    // We assume the button shows count of teams
+
+    // The import no longer waits for tokens to be typed
     const confirmBtn = screen.getByRole('button', { name: /Import 3 teams/i });
-    expect(confirmBtn).toBeDisabled();
-
-    // Fill tokens. There should be one input per Subject.
-    const inputs = screen.getAllByPlaceholderText(/Token for/);
-    expect(inputs.length).toBeGreaterThan(0);
-
-    inputs.forEach((input, idx) => {
-        fireEvent.change(input, { target: { value: `token_${idx}` } });
-    });
-    
     expect(confirmBtn).not.toBeDisabled();
-    
+
     fireEvent.click(confirmBtn);
-    
-    expect(onConfirmMock).toHaveBeenCalled();
-    // Check if tokens are passed in the data
-    const args = onConfirmMock.mock.calls[0][0];
-    expect(args[0].githubToken).toBeDefined();
+
+    expect(onConfirmMock).toHaveBeenCalledTimes(1);
+    expect(onConfirmMock).toHaveBeenCalledWith(mockData);
+    onConfirmMock.mock.calls[0][0].forEach(team => {
+      expect(team).not.toHaveProperty('githubToken');
+    });
   });
 });
